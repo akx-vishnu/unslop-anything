@@ -9391,6 +9391,23 @@ test("icon-tile reads a web tile written with arbitrary Tailwind values", () => 
   assert.deepStrictEqual(tileLines("flex size-[40px] items-center justify-center rounded-xl bg-[#6366f1]"), []);
   assert.deepStrictEqual(tileLines("flex size-[64px] items-center justify-center rounded-xl bg-[#6366f1]/10"), []);
   assert.deepStrictEqual(tileLines("flex min-w-[40px] items-center justify-center rounded-xl bg-[#6366f1]/10"), []);
+  // One cn() / clsx() / twMerge() call split over several strings is one tile (issue #1571).
+  const callLines = (call) =>
+    scanSource(
+      `export const Row = ({ className }) => (\n  <div className={${call}}>\n    <Bolt className="size-5" />\n  </div>\n);\n`,
+      "FeatureRow.tsx",
+      { kind: "web" },
+    )
+      .filter((f) => f.rule === "icon-tile")
+      .map((f) => f.line);
+  for (const name of ["cn", "clsx", "twMerge"]) {
+    assert.deepStrictEqual(callLines(`${name}("flex size-10 items-center justify-center", "rounded-lg bg-indigo-100", className)`), [2]);
+  }
+  assert.deepStrictEqual(callLines(`cn("flex size-10 items-center justify-center rounded-lg bg-indigo-100", "rounded-xl size-12 items-center bg-primary/10")`), [2]);
+  // Quiet: no tint, no centering, and two separate calls that only add up together.
+  assert.deepStrictEqual(callLines(`cn("flex size-10 items-center justify-center", "rounded-lg bg-indigo-600")`), []);
+  assert.deepStrictEqual(callLines(`cn("flex size-10", "rounded-lg bg-indigo-100")`), []);
+  assert.deepStrictEqual(callLines(`cn("flex size-10 items-center justify-center") + cn("rounded-lg bg-indigo-100")`), []);
 });
 
 test("icon-tile reads Mantine's ThemeIcon", () => {

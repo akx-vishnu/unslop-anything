@@ -6407,8 +6407,19 @@ const rules = [
 
         return hits;
       }
+      // A tile can be split over the strings of one cn() / clsx() / twMerge() call: the call is read
+      // as one class list and reports once, at its first string (issue #1571).
+      const tileCalls = tailwindCallScopes(code);
+      const tileState = { next: 0 };
+      let readCall = -1;
       for (const m of matches(/["'`][^"'`\n]{0,300}["'`]/, code)) {
-        const c = m[0];
+        let c = m[0];
+        const call = callHolding(tileCalls, m.index, tileState);
+        if (call) {
+          if (call[0] === readCall) continue;
+          readCall = call[0];
+          c = [...matches(/"[^"\n]*"|'[^'\n]*'|`[^`]*`/, code.slice(call[0], call[1]))].map((s) => s[0]).join(" ");
+        }
         if (!/\brounded-(?:md|lg|xl|2xl|3xl|full)\b/.test(c)) continue;
         // The scale names the tint and the size, so the same square written with
         // arbitrary values is the same tile: size-[40px] is what size-10 draws,
