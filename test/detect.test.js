@@ -9403,10 +9403,16 @@ test("icon-tile reads a web tile written with arbitrary Tailwind values", () => 
   for (const name of ["cn", "clsx", "twMerge"]) {
     assert.deepStrictEqual(callLines(`${name}("flex size-10 items-center justify-center", "rounded-lg bg-indigo-100", className)`), [2]);
   }
-  assert.deepStrictEqual(callLines(`cn("flex size-10 items-center justify-center rounded-lg bg-indigo-100", "rounded-xl size-12 items-center bg-primary/10")`), [2]);
+  // Two full tiles on different lines still report once, and a multiline call reports its first string.
+  assert.deepStrictEqual(callLines(`cn("flex size-10 items-center justify-center rounded-lg bg-indigo-100",\n "rounded-xl size-12 items-center bg-primary/10")`), [2]);
+  assert.deepStrictEqual(callLines("cn(`flex size-10 items-center\n justify-center`, 'rounded-lg bg-indigo-100')"), [2]);
+  assert.deepStrictEqual(callLines(`cn("flex size-10 items-center rounded-lg", on ? "bg-indigo-100" : "bg-white")`), [2]);
   // Quiet: no tint, no centering, and two separate calls that only add up together.
   assert.deepStrictEqual(callLines(`cn("flex size-10 items-center justify-center", "rounded-lg bg-indigo-600")`), []);
   assert.deepStrictEqual(callLines(`cn("flex size-10", "rounded-lg bg-indigo-100")`), []);
+  // Quiet: a compared string is not a class, and opposite ternary branches never meet.
+  assert.deepStrictEqual(callLines(`cn(mode === "bg-indigo-100", "flex size-10 items-center rounded-lg")`), []);
+  assert.deepStrictEqual(callLines(`cn(on ? "flex size-10 items-center" : "rounded-lg bg-indigo-100")`), []);
   assert.deepStrictEqual(callLines(`cn("flex size-10 items-center justify-center") + cn("rounded-lg bg-indigo-100")`), []);
 });
 

@@ -6407,34 +6407,54 @@ const rules = [
 
         return hits;
       }
-      // A tile can be split over the strings of one cn() / clsx() / twMerge() call: the call is read
-      // as one class list and reports once, at its first string (issue #1571).
-      const tileCalls = tailwindCallScopes(code);
-      const tileState = { next: 0 };
-      let readCall = -1;
-      for (const m of matches(/["'`][^"'`\n]{0,300}["'`]/, code)) {
-        let c = m[0];
-        const call = callHolding(tileCalls, m.index, tileState);
-        if (call) {
-          if (call[0] === readCall) continue;
-          readCall = call[0];
-          c = [...matches(/"[^"\n]*"|'[^'\n]*'|`[^`]*`/, code.slice(call[0], call[1]))].map((s) => s[0]).join(" ");
-        }
-        if (!/\brounded-(?:md|lg|xl|2xl|3xl|full)\b/.test(c)) continue;
+      const isWebTile = (c) => {
+        if (!/\brounded-(?:md|lg|xl|2xl|3xl|full)\b/.test(c)) return false;
         // The scale names the tint and the size, so the same square written with
         // arbitrary values is the same tile: size-[40px] is what size-10 draws,
         // and bg-[#6366f1]/10 is the faint wash the /5../20 stops describe.
         const tinted =
           /\bbg-(?:[a-z]+-(?:50|100)|[a-z]+(?:-\d{3})?\/(?:5|10|15|20)|primary\/\d+|accent)\b/.test(c) ||
           /(?<![\w-])bg-\[[^\]\s"'`]+\]\/(?:5|10|15|20)(?![\w-])/.test(c);
-        if (!tinted) continue;
+        if (!tinted) return false;
         // 32-56px is the size-8..size-14 band, as the native branches read 28-56.
         const sized =
           /\b(?:size|h|w)-(?:8|9|10|11|12|14)\b/.test(c) ||
           /(?<![\w-])(?:size|h|w)-\[(?:3[2-9]|4\d|5[0-6])px\](?![\w-])/.test(c);
-        if (!sized) continue;
-        if (!/\b(?:items-center|place-items-center|justify-center)\b/.test(c)) continue;
-        hits.push(m.index);
+        if (!sized) return false;
+        if (!/\b(?:items-center|place-items-center|justify-center)\b/.test(c)) return false;
+        return true;
+      };
+      // A tile can be split over the strings of one cn() / clsx() / twMerge() call: the call is read
+      // as one class list and reports once, at its first string (issue #1571). A compared string is
+      // not a class, and the two branches of a ternary are never joined.
+      const tileCalls = tailwindCallScopes(code);
+      const tileState = { next: 0 };
+      let readCall = -1;
+      for (const m of matches(/["'`][^"'`\n]{0,300}["'`]/, code)) {
+        let lists = [m[0]];
+        let at = m.index;
+        const call = callHolding(tileCalls, m.index, tileState);
+        if (call) {
+          if (call[0] === readCall) continue;
+          readCall = call[0];
+          const body = code.slice(call[0], call[1]);
+          const strings = [...matches(/"[^"\n]*"|'[^'\n]*'|`[^`]*`/, body)].filter(
+            (s) => !/[=!]==?\s*$/.test(body.slice(0, s.index)) && !/^\s*[=!]==?/.test(body.slice(s.index + s[0].length)),
+          );
+          if (!strings.length) continue;
+          at = call[0] + strings[0].index;
+          const common = [];
+          const branches = [];
+          for (let i = 0; i < strings.length; i++) {
+            const s = strings[i];
+            const next = strings[i + 1];
+            const ternary = next && /\?\s*$/.test(body.slice(0, s.index)) && /^\s*:\s*$/.test(body.slice(s.index + s[0].length, next.index));
+            if (ternary) branches.push(s[0], strings[++i][0]);
+            else common.push(s[0]);
+          }
+          lists = (branches.length ? branches : [""]).map((branch) => [...common, branch].join(" "));
+        }
+        if (lists.some(isWebTile)) hits.push(at);
       }
 
       // Mantine's <ThemeIcon> draws the same tile; its default size md is 28px
